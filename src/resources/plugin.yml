@@ -1,0 +1,30 @@
+name: GrandLandGov
+version: 1.0.1
+main: com.grandland.gov.GrandLandGovPlugin
+api-version: '1.21'
+description: Player-elected government, bounded economic policy dials, Public Works Fund, community bounties, decrees, and recall elections
+author: GrandLand
+softdepend:
+  - Vault
+  - GrandLandFleaMarket
+  - GrandLandCompanies
+  - GrandLandQuarry
+  - Jobs
+commands:
+  gov:
+    description: Grand Land Government elections, voting, bounded policy dials, Public Works bounties, decrees, and recall petitions
+    usage: /gov [info|candidates|run|withdraw|vote|donate|recall|bounties|bounty|policy|decree|startelection|endelection|fund|reload]
+    aliases: [government, election, elections]
+permissions:
+  grandlandgov.use:
+    description: View government info, bounties, and donate to the Public Works Fund
+    default: true
+  grandlandgov.vote:
+    description: Vote in elections and sign no-confidence recall petitions (Citizen+)
+    default: false
+  grandlandgov.run:
+    description: Run for Governor in elections (Merchant+)
+    default: false
+  grandlandgov.admin:
+    description: Manage government elections, Public Works funding, reload, and web bridge ops
+    default: op

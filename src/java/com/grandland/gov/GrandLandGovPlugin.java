@@ -55,6 +55,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     private int recallMinSignatures = 3;
     private double recallPctThreshold = 50.0;
     private int policyCooldownHours = 48;
+    private int quarrySiteCooldownHours = 24;
     private int decreeCooldownHours = 6;
     private double maxBountyReward = 5000.0;
     private double bountyMinReserve = 5000.0;
@@ -100,6 +101,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     private double checkingCapMult = 1.00;
     private String stimulusJob = "NONE";
     private String quarryPriority = "NONE";
+    private String quarrySite = "OVERWORLD";
     private final Map<String, Long> lastPolicyChangeAtMs = new HashMap<>();
 
     // Bounties & decrees
@@ -211,6 +213,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         recallMinSignatures = Math.max(1, getConfig().getInt("recall-min-signatures", 3));
         recallPctThreshold = Math.max(1.0, Math.min(100.0, getConfig().getDouble("recall-pct-threshold", 50.0)));
         policyCooldownHours = Math.max(0, getConfig().getInt("policy-cooldown-hours", 48));
+        quarrySiteCooldownHours = Math.max(0, getConfig().getInt("quarry-site-cooldown-hours", 24));
         decreeCooldownHours = Math.max(0, getConfig().getInt("decree-cooldown-hours", 6));
         maxBountyReward = Math.max(0.0, getConfig().getDouble("max-bounty-reward", 5000.0));
         bountyMinReserve = Math.max(0.0, getConfig().getDouble("bounty-min-reserve", 5000.0));
@@ -334,6 +337,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         checkingCapMult = yml.getDouble("policies.checking-cap-mult", checkingMultDefault);
         stimulusJob = yml.getString("policies.stimulus-job", "NONE");
         quarryPriority = yml.getString("policies.quarry-priority", "NONE").toUpperCase(Locale.ROOT);
+        quarrySite = yml.getString("policies.quarry-site", "OVERWORLD").toUpperCase(Locale.ROOT);
         lastPolicyChangeAtMs.clear();
         ConfigurationSection lpSec = yml.getConfigurationSection("policies.last-changed");
         if (lpSec != null) {
@@ -424,6 +428,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         yml.set("policies.checking-cap-mult", round2(checkingCapMult));
         yml.set("policies.stimulus-job", stimulusJob);
         yml.set("policies.quarry-priority", quarryPriority);
+        yml.set("policies.quarry-site", quarrySite);
         for (Map.Entry<String, Long> e : lastPolicyChangeAtMs.entrySet()) {
             yml.set("policies.last-changed." + e.getKey(), e.getValue());
         }
@@ -612,9 +617,10 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     private String applyPolicy(String dialRaw, String valRaw, String actorName, boolean bypassCooldown) {
         String dial = dialRaw.trim().toLowerCase(Locale.ROOT);
         long now = System.currentTimeMillis();
-        if (!bypassCooldown && policyCooldownHours > 0) {
+        int effectiveCooldown = dial.equals("quarry_site") ? quarrySiteCooldownHours : policyCooldownHours;
+        if (!bypassCooldown && effectiveCooldown > 0) {
             long last = lastPolicyChangeAtMs.getOrDefault(dial, 0L);
-            long remMs = (last + policyCooldownHours * HOUR_MS) - now;
+            long remMs = (last + effectiveCooldown * HOUR_MS) - now;
             if (remMs > 0L) {
                 long hrs = Math.max(1L, remMs / HOUR_MS);
                 return "ERR cooldown_" + hrs + "h";
@@ -762,6 +768,18 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             logEvent("policy", actorName, "Quarry Priority Contract (+20% pay) -> " + pretty, 0.0);
             Bukkit.broadcastMessage(color("&8[&6GLX Government&8] &eGovernor &f" + actorName + " &eset &6State Quarry Priority Contract &eto &a" + pretty + " &7(+20% bonus pay)!"));
             return "OK quarry_priority=" + fMat;
+        }
+        if (dial.equals("quarry_site")) {
+            String chosen = valRaw.trim().toUpperCase(Locale.ROOT);
+            if (!chosen.equals("OVERWORLD") && !chosen.equals("NETHER")) return "ERR invalid_site";
+            quarrySite = chosen;
+            lastPolicyChangeAtMs.put(dial, now);
+            updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("active-site", chosen), "quarry reload");
+            saveState();
+            String label = chosen.equals("NETHER") ? "Nether Expedition" : "Overworld Quarry";
+            logEvent("policy", actorName, "Quarry Site -> " + label, 0.0);
+            Bukkit.broadcastMessage(color("&8[&6GLX Government&8] &eGovernor &f" + actorName + " &eswitched the &6State Quarry Site &eto &c" + label + " &7(new /quarry entries; current shifts continue)!"));
+            return "OK quarry_site=" + chosen;
         }
         return "ERR unknown_dial";
     }
@@ -1060,7 +1078,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         }
         if (sub.equals("policy")) {
             if (!isGov && !isAdmin) { p.sendMessage(color("&cOnly the sitting Governor can adjust policies.")); return true; }
-            if (args.length < 3) { p.sendMessage(color("&eUsage: /gov policy <flea_fee|company_upkeep|quarry_ratio|quarry_priority|savings_interest|vault_fee|vault_threshold|checking_mult|stimulus_job> <value>")); return true; }
+            if (args.length < 3) { p.sendMessage(color("&eUsage: /gov policy <flea_fee|company_upkeep|quarry_ratio|quarry_priority|quarry_site|savings_interest|vault_fee|vault_threshold|checking_mult|stimulus_job> <value>")); return true; }
             String res = applyPolicy(args[1], args[2], p.getName(), isAdmin);
             p.sendMessage(color(res.startsWith("OK") ? "&aPolicy applied: &f" + res : "&cFailed: " + res));
             return true;
@@ -1194,7 +1212,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             for (CouncilSeat cs : council) names.add(cs.name);
             s.sendMessage(color("  &7Council: &f" + String.join(", ", names)));
         }
-        s.sendMessage(color("  &7Policies: &f/flea &e" + fleaListingFeePct + "% &8| &fUpkeep &e" + currency + MONEY_FMT.format(companyDailyUpkeep) + "/d &8| &fQuarry &e" + Math.round(quarryFleaRatio * 100) + "% &8| &fPriority &6" + quarryPriority + " &8| &fStimulus &a" + stimulusJob));
+        s.sendMessage(color("  &7Policies: &f/flea &e" + fleaListingFeePct + "% &8| &fUpkeep &e" + currency + MONEY_FMT.format(companyDailyUpkeep) + "/d &8| &fQuarry &e" + Math.round(quarryFleaRatio * 100) + "% &8| &fSite &c" + quarrySite + " &8| &fPriority &6" + quarryPriority + " &8| &fStimulus &a" + stimulusJob));
         s.sendMessage(color("  &7Bank: &fInt &a" + savingsInterestPct + "%/d &8| &fVault &c" + vaultFeePct + "%/d &7>" + currency + Math.round(vaultThreshold / 1000.0) + "k &8| &fChk &e" + checkingCapMult + "×"));
         s.sendMessage(color("  &7Manage & vote at &bgrandland.net &7→ &6Government &8| &e/gov candidates &8| &e/gov bounties"));
     }
@@ -1211,7 +1229,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             return list;
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("policy")) {
-            return Arrays.asList("flea_fee", "company_upkeep", "quarry_ratio", "quarry_priority", "savings_interest", "vault_fee", "vault_threshold", "checking_mult", "stimulus_job");
+            return Arrays.asList("flea_fee", "company_upkeep", "quarry_ratio", "quarry_priority", "quarry_site", "savings_interest", "vault_fee", "vault_threshold", "checking_mult", "stimulus_job");
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("bounty")) {
             return Arrays.asList("create", "award", "cancel");

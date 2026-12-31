@@ -9,6 +9,7 @@ public-works-max: 50000.0
 recall-min-signatures: 3
 recall-pct-threshold: 50.0
 policy-cooldown-hours: 48
+quarry-site-cooldown-hours: 24
 decree-cooldown-hours: 6
 max-bounty-reward: 5000.0
 bounty-min-reserve: 5000.0
@@ -73,6 +74,10 @@ priority-materials:
   - COBBLED_DEEPSLATE
   - COBBLESTONE
   - QUARTZ
+  - GLOWSTONE_DUST
+  - NETHERRACK
+  - BLACKSTONE
+  - SOUL_SAND
   - LEATHER
   - SUGAR_CANE
   - PUMPKIN

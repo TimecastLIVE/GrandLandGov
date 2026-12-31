@@ -182,6 +182,10 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         }
         // Check every 5 minutes (6000 ticks) for election / term transitions
         this.scheduleTask = Bukkit.getScheduler().runTaskTimer(this, this::tickSchedule, 1200L, 6000L);
+        if (governorUuid != null) {
+            final UUID activeGov = governorUuid;
+            Bukkit.getScheduler().runTaskLater(this, () -> syncGovernorBadge(null, activeGov), 40L);
+        }
         getLogger().info("GrandLandGov v" + getDescription().getVersion() + " enabled (phase=" + phase + ", term=" + termNumber + ").");
     }
 
@@ -526,7 +530,21 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         Bukkit.broadcastMessage(color("&8[&6GLX Government&8] &eThe polls are OPEN for &f" + votingDays + " day(s)&e! Run with &a/gov run <platform> &eor vote with &a/gov vote <player> &7(" + reason + ")"));
     }
 
+    private void syncGovernorBadge(UUID prevGov, UUID nextGov) {
+        try {
+            if (prevGov != null && !prevGov.equals(nextGov)) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + prevGov + " parent remove governor");
+            }
+            if (nextGov != null) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + nextGov + " parent add governor");
+            }
+        } catch (Throwable t) {
+            getLogger().warning("Failed syncing [Gov] LuckPerms suffix badge: " + t.getMessage());
+        }
+    }
+
     private void endElection(String actor) {
+        UUID prevGov = governorUuid;
         Map<UUID, Integer> tally = new HashMap<>();
         for (UUID candId : candidates.keySet()) tally.put(candId, 0);
         for (UUID votedFor : votes.values()) {
@@ -572,6 +590,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         }
         candidates.clear();
         votes.clear();
+        syncGovernorBadge(prevGov, governorUuid);
         saveState();
     }
 

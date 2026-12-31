@@ -1,5 +1,5 @@
 name: GrandLandGov
-version: 1.2.1
+version: 1.2.2
 main: com.grandland.gov.GrandLandGovPlugin
 api-version: '1.21'
 description: Player-elected government, bounded economic policy dials, Public Works Fund, community bounties, decrees, and recall elections
@@ -14,7 +14,7 @@ softdepend:
 commands:
   gov:
     description: Grand Land Government elections, voting, bounded policy dials, Public Works bounties, decrees, and recall petitions
-    usage: /gov [info|candidates|run|withdraw|vote|donate|recall|bounties|bounty|policy|decree|startelection|endelection|fund|reload]
+    usage: /gov [info|candidates|run|withdraw|vote|donate|recall|bounties|bounty|policy|decree|startelection|endelection|fund|deduct|reload]
     aliases: [government, election, elections]
 permissions:
   grandlandgov.use:

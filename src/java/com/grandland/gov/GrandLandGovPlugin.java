@@ -51,6 +51,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     private int councilSeats = 3;
     private double filingFee = 5000.0;
     private double startingFund = 25000.0;
+    private double publicWorksMax = 50000.0;
     private int recallMinSignatures = 3;
     private double recallPctThreshold = 50.0;
     private int policyCooldownHours = 48;
@@ -206,6 +207,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         councilSeats = Math.max(0, getConfig().getInt("council-seats", 3));
         filingFee = Math.max(0.0, getConfig().getDouble("filing-fee", 5000.0));
         startingFund = Math.max(0.0, getConfig().getDouble("starting-public-works-fund", 25000.0));
+        publicWorksMax = Math.max(0.0, getConfig().getDouble("public-works-max", 50000.0));
         recallMinSignatures = Math.max(1, getConfig().getInt("recall-min-signatures", 3));
         recallPctThreshold = Math.max(1.0, Math.min(100.0, getConfig().getDouble("recall-pct-threshold", 50.0)));
         policyCooldownHours = Math.max(0, getConfig().getInt("policy-cooldown-hours", 48));
@@ -480,9 +482,22 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     public void depositPublicWorks(String source, String detail, double amount) {
         double clean = round2(amount);
         if (!Double.isFinite(clean) || clean <= 0.0) return;
-        publicWorksFund = round2(publicWorksFund + clean);
-        saveState();
-        logEvent("revenue", source != null ? source : "The State", detail != null ? detail : "State Revenue", clean);
+        String src = source != null ? source : "The State";
+        String det = detail != null ? detail : "State Revenue";
+        double kept = clean;
+        double overflow = 0.0;
+        if (publicWorksMax > 0.0 && publicWorksFund + clean > publicWorksMax) {
+            kept = round2(Math.max(0.0, publicWorksMax - publicWorksFund));
+            overflow = round2(clean - kept);
+        }
+        if (kept > 0.0) {
+            publicWorksFund = round2(publicWorksFund + kept);
+            saveState();
+            logEvent("revenue", src, det, kept);
+        }
+        if (overflow > 0.0) {
+            logEvent("reserve_overflow", src, det + " -> Central Bank Reserve overflow", overflow);
+        }
     }
 
     public double getPublicWorksFund() {
@@ -965,6 +980,17 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             saveState();
             logEvent("fund", sender.getName(), "State funding deposit", amt);
             sender.sendMessage(color("&aAdded " + currency + MONEY_FMT.format(amt) + " to Public Works Fund (now " + currency + MONEY_FMT.format(publicWorksFund) + ")."));
+            return true;
+        }
+        if (sub.equals("deduct")) {
+            if (!isAdmin) { sender.sendMessage(color("&cNo permission.")); return true; }
+            double amt = args.length > 1 ? parseNum(args[1]) : 0.0;
+            if (!Double.isFinite(amt) || amt <= 0.0) { sender.sendMessage(color("&eUsage: /gov deduct <amount>")); return true; }
+            double actual = round2(Math.min(publicWorksFund, amt));
+            publicWorksFund = round2(Math.max(0.0, publicWorksFund - actual));
+            saveState();
+            logEvent("deduct", sender.getName(), "Admin adjustment", actual);
+            sender.sendMessage(color("&eDeducted " + currency + MONEY_FMT.format(actual) + " from Public Works Fund (now " + currency + MONEY_FMT.format(publicWorksFund) + ")."));
             return true;
         }
         if (sub.equals("info")) {

@@ -54,4 +54,26 @@ stimulus-jobs:
   - Enchanter
   - Brewer
 
+priority-materials:
+  - RAW_IRON
+  - COAL
+  - RAW_COPPER
+  - RAW_GOLD
+  - DIAMOND
+  - REDSTONE
+  - LAPIS_LAZULI
+  - OAK_LOG
+  - SPRUCE_LOG
+  - BIRCH_LOG
+  - DARK_OAK_LOG
+  - SAND
+  - GRAVEL
+  - CLAY_BALL
+  - COBBLED_DEEPSLATE
+  - COBBLESTONE
+  - QUARTZ
+  - LEATHER
+  - SUGAR_CANE
+  - PUMPKIN
+
 currency-symbol: "⛃"

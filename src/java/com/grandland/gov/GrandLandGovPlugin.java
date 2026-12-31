@@ -66,6 +66,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     private double vaultThresholdMin = 150000.0, vaultThresholdMax = 400000.0, vaultThresholdDefault = 250000.0;
     private double checkingMultMin = 0.75, checkingMultMax = 1.50, checkingMultDefault = 1.00;
     private List<String> stimulusJobs = new ArrayList<>();
+    private List<String> priorityMaterials = new ArrayList<>();
     private String currency = "⛃";
 
     // Files & scheduler
@@ -97,6 +98,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     private double vaultThreshold = 250000.0;
     private double checkingCapMult = 1.00;
     private String stimulusJob = "NONE";
+    private String quarryPriority = "NONE";
     private final Map<String, Long> lastPolicyChangeAtMs = new HashMap<>();
 
     // Bounties & decrees
@@ -233,6 +235,10 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         if (stimulusJobs.isEmpty()) {
             stimulusJobs = Arrays.asList("Miner", "Woodcutter", "Farmer", "Hunter", "Builder", "Fisherman", "Digger", "Crafter", "Enchanter", "Brewer");
         }
+        priorityMaterials = new ArrayList<>(getConfig().getStringList("priority-materials"));
+        if (priorityMaterials.isEmpty()) {
+            priorityMaterials = Arrays.asList("RAW_IRON", "COAL", "RAW_COPPER", "RAW_GOLD", "DIAMOND", "REDSTONE", "LAPIS_LAZULI", "OAK_LOG", "SPRUCE_LOG", "BIRCH_LOG", "DARK_OAK_LOG", "SAND", "GRAVEL", "CLAY_BALL", "COBBLED_DEEPSLATE", "COBBLESTONE", "QUARTZ", "LEATHER", "SUGAR_CANE", "PUMPKIN");
+        }
         currency = getConfig().getString("currency-symbol", "⛃");
     }
 
@@ -321,6 +327,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         vaultThreshold = yml.getDouble("policies.vault-threshold", vaultThresholdDefault);
         checkingCapMult = yml.getDouble("policies.checking-cap-mult", checkingMultDefault);
         stimulusJob = yml.getString("policies.stimulus-job", "NONE");
+        quarryPriority = yml.getString("policies.quarry-priority", "NONE").toUpperCase(Locale.ROOT);
         lastPolicyChangeAtMs.clear();
         ConfigurationSection lpSec = yml.getConfigurationSection("policies.last-changed");
         if (lpSec != null) {
@@ -410,6 +417,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         yml.set("policies.vault-threshold", round2(vaultThreshold));
         yml.set("policies.checking-cap-mult", round2(checkingCapMult));
         yml.set("policies.stimulus-job", stimulusJob);
+        yml.set("policies.quarry-priority", quarryPriority);
         for (Map.Entry<String, Long> e : lastPolicyChangeAtMs.entrySet()) {
             yml.set("policies.last-changed." + e.getKey(), e.getValue());
         }
@@ -694,6 +702,32 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             logEvent("policy", actorName, "Jobs Stimulus (+10% XP, 7d) -> " + matched, 0.0);
             Bukkit.broadcastMessage(color("&8[&6GLX Government&8] &eGovernor &f" + actorName + " &eactivated &a+10% XP Stimulus &efor &6" + matched + " &7(7 days)!"));
             return "OK stimulus_job=" + matched;
+        }
+        if (dial.equals("quarry_priority")) {
+            String chosen = valRaw.trim().toUpperCase(Locale.ROOT);
+            if (chosen.equals("NONE") || chosen.equals("OFF")) {
+                quarryPriority = "NONE";
+                lastPolicyChangeAtMs.put(dial, now);
+                updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("priority-material", "NONE"), "quarry reload");
+                saveState();
+                logEvent("policy", actorName, "Quarry Priority Contract cleared", 0.0);
+                Bukkit.broadcastMessage(color("&8[&6GLX Government&8] &eGovernor &f" + actorName + " &ecleared the State Quarry Priority Contract."));
+                return "OK quarry_priority=NONE";
+            }
+            String matched = null;
+            for (String m : priorityMaterials) {
+                if (m.equalsIgnoreCase(chosen)) { matched = m.toUpperCase(Locale.ROOT); break; }
+            }
+            if (matched == null) return "ERR invalid_material";
+            final String fMat = matched;
+            quarryPriority = fMat;
+            lastPolicyChangeAtMs.put(dial, now);
+            updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("priority-material", fMat), "quarry reload");
+            saveState();
+            String pretty = fMat.replace('_', ' ');
+            logEvent("policy", actorName, "Quarry Priority Contract (+20% pay) -> " + pretty, 0.0);
+            Bukkit.broadcastMessage(color("&8[&6GLX Government&8] &eGovernor &f" + actorName + " &eset &6State Quarry Priority Contract &eto &a" + pretty + " &7(+20% bonus pay)!"));
+            return "OK quarry_priority=" + fMat;
         }
         return "ERR unknown_dial";
     }
@@ -981,7 +1015,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         }
         if (sub.equals("policy")) {
             if (!isGov && !isAdmin) { p.sendMessage(color("&cOnly the sitting Governor can adjust policies.")); return true; }
-            if (args.length < 3) { p.sendMessage(color("&eUsage: /gov policy <flea_fee|company_upkeep|quarry_ratio|stimulus_job> <value>")); return true; }
+            if (args.length < 3) { p.sendMessage(color("&eUsage: /gov policy <flea_fee|company_upkeep|quarry_ratio|quarry_priority|savings_interest|vault_fee|vault_threshold|checking_mult|stimulus_job> <value>")); return true; }
             String res = applyPolicy(args[1], args[2], p.getName(), isAdmin);
             p.sendMessage(color(res.startsWith("OK") ? "&aPolicy applied: &f" + res : "&cFailed: " + res));
             return true;
@@ -1115,7 +1149,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             for (CouncilSeat cs : council) names.add(cs.name);
             s.sendMessage(color("  &7Council: &f" + String.join(", ", names)));
         }
-        s.sendMessage(color("  &7Policies: &f/flea &e" + fleaListingFeePct + "% &8| &fUpkeep &e" + currency + MONEY_FMT.format(companyDailyUpkeep) + "/d &8| &fQuarry &e" + Math.round(quarryFleaRatio * 100) + "% &8| &fStimulus &a" + stimulusJob));
+        s.sendMessage(color("  &7Policies: &f/flea &e" + fleaListingFeePct + "% &8| &fUpkeep &e" + currency + MONEY_FMT.format(companyDailyUpkeep) + "/d &8| &fQuarry &e" + Math.round(quarryFleaRatio * 100) + "% &8| &fPriority &6" + quarryPriority + " &8| &fStimulus &a" + stimulusJob));
         s.sendMessage(color("  &7Bank: &fInt &a" + savingsInterestPct + "%/d &8| &fVault &c" + vaultFeePct + "%/d &7>" + currency + Math.round(vaultThreshold / 1000.0) + "k &8| &fChk &e" + checkingCapMult + "×"));
         s.sendMessage(color("  &7Manage & vote at &bgrandland.net &7→ &6Government &8| &e/gov candidates &8| &e/gov bounties"));
     }
@@ -1132,7 +1166,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             return list;
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("policy")) {
-            return Arrays.asList("flea_fee", "company_upkeep", "quarry_ratio", "savings_interest", "vault_fee", "vault_threshold", "checking_mult", "stimulus_job");
+            return Arrays.asList("flea_fee", "company_upkeep", "quarry_ratio", "quarry_priority", "savings_interest", "vault_fee", "vault_threshold", "checking_mult", "stimulus_job");
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("bounty")) {
             return Arrays.asList("create", "award", "cancel");

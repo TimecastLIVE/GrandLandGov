@@ -26,6 +26,22 @@ quarry-ratio-min: 0.55
 quarry-ratio-max: 0.65
 quarry-ratio-default: 0.60
 
+savings-interest-min: 0.00
+savings-interest-max: 0.03
+savings-interest-default: 0.02
+
+vault-fee-min: 0.15
+vault-fee-max: 0.40
+vault-fee-default: 0.25
+
+vault-threshold-min: 150000.0
+vault-threshold-max: 400000.0
+vault-threshold-default: 250000.0
+
+checking-mult-min: 0.75
+checking-mult-max: 1.50
+checking-mult-default: 1.00
+
 stimulus-jobs:
   - Miner
   - Woodcutter

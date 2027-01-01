@@ -55,7 +55,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     private int recallMinSignatures = 3;
     private double recallPctThreshold = 50.0;
     private int policyCooldownHours = 48;
-    private int quarrySiteCooldownHours = 24;
+    private int quarrySiteCooldownHours = 6;
     private int decreeCooldownHours = 6;
     private double maxBountyReward = 5000.0;
     private double bountyMinReserve = 5000.0;
@@ -213,7 +213,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         recallMinSignatures = Math.max(1, getConfig().getInt("recall-min-signatures", 3));
         recallPctThreshold = Math.max(1.0, Math.min(100.0, getConfig().getDouble("recall-pct-threshold", 50.0)));
         policyCooldownHours = Math.max(0, getConfig().getInt("policy-cooldown-hours", 48));
-        quarrySiteCooldownHours = Math.max(0, getConfig().getInt("quarry-site-cooldown-hours", 24));
+        quarrySiteCooldownHours = Math.max(0, getConfig().getInt("quarry-site-cooldown-hours", 6));
         decreeCooldownHours = Math.max(0, getConfig().getInt("decree-cooldown-hours", 6));
         maxBountyReward = Math.max(0.0, getConfig().getDouble("max-bounty-reward", 5000.0));
         bountyMinReserve = Math.max(0.0, getConfig().getDouble("bounty-min-reserve", 5000.0));
@@ -772,6 +772,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         if (dial.equals("quarry_site")) {
             String chosen = valRaw.trim().toUpperCase(Locale.ROOT);
             if (!chosen.equals("OVERWORLD") && !chosen.equals("NETHER")) return "ERR invalid_site";
+            if (chosen.equals(quarrySite)) return "ERR already_active";
             quarrySite = chosen;
             lastPolicyChangeAtMs.put(dial, now);
             updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("active-site", chosen), "grandlandquarry:quarry reload");

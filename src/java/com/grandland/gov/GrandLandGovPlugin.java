@@ -660,7 +660,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             final double fv = round3(Math.max(quarryRatioMin, Math.min(quarryRatioMax, v)));
             quarryFleaRatio = fv;
             lastPolicyChangeAtMs.put(dial, now);
-            updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("state-flea-buy-ratio", fv), "quarry reload");
+            updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("state-flea-buy-ratio", fv), "grandlandquarry:quarry reload");
             saveState();
             int pct = (int) Math.round(fv * 100);
             logEvent("policy", actorName, "State Quarry /flea Ratio -> " + pct + "% of /vendor Buy", fv);
@@ -748,7 +748,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             if (chosen.equals("NONE") || chosen.equals("OFF")) {
                 quarryPriority = "NONE";
                 lastPolicyChangeAtMs.put(dial, now);
-                updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("priority-material", "NONE"), "quarry reload");
+                updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("priority-material", "NONE"), "grandlandquarry:quarry reload");
                 saveState();
                 logEvent("policy", actorName, "Quarry Priority Contract cleared", 0.0);
                 Bukkit.broadcastMessage(color("&8[&6GLX Government&8] &eGovernor &f" + actorName + " &ecleared the State Quarry Priority Contract."));
@@ -762,7 +762,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             final String fMat = matched;
             quarryPriority = fMat;
             lastPolicyChangeAtMs.put(dial, now);
-            updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("priority-material", fMat), "quarry reload");
+            updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("priority-material", fMat), "grandlandquarry:quarry reload");
             saveState();
             String pretty = fMat.replace('_', ' ');
             logEvent("policy", actorName, "Quarry Priority Contract (+20% pay) -> " + pretty, 0.0);
@@ -774,7 +774,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             if (!chosen.equals("OVERWORLD") && !chosen.equals("NETHER")) return "ERR invalid_site";
             quarrySite = chosen;
             lastPolicyChangeAtMs.put(dial, now);
-            updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("active-site", chosen), "quarry reload");
+            updateExternalConfig("GrandLandQuarry", cfg -> cfg.set("active-site", chosen), "grandlandquarry:quarry reload");
             saveState();
             String label = chosen.equals("NETHER") ? "Nether Expedition" : "Overworld Quarry";
             logEvent("policy", actorName, "Quarry Site -> " + label, 0.0);

@@ -13,6 +13,9 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -38,7 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecutor, TabCompleter {
+public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
 
     private static final DecimalFormat MONEY_FMT = new DecimalFormat("0.00", DecimalFormatSymbols.getInstance(Locale.US));
     private static final long DAY_MS = 86_400_000L;
@@ -57,6 +60,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
     private int policyCooldownHours = 48;
     private int quarrySiteCooldownHours = 6;
     private int decreeCooldownHours = 6;
+    private boolean decreeLoginEnabled = true;
     private double maxBountyReward = 5000.0;
     private double bountyMinReserve = 5000.0;
     private int bountyCooldownHours = 24;
@@ -183,6 +187,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             getCommand("gov").setExecutor(this);
             getCommand("gov").setTabCompleter(this);
         }
+        Bukkit.getPluginManager().registerEvents(this, this);
         // Check every 5 minutes (6000 ticks) for election / term transitions
         this.scheduleTask = Bukkit.getScheduler().runTaskTimer(this, this::tickSchedule, 1200L, 6000L);
         if (governorUuid != null) {
@@ -215,6 +220,7 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         policyCooldownHours = Math.max(0, getConfig().getInt("policy-cooldown-hours", 48));
         quarrySiteCooldownHours = Math.max(0, getConfig().getInt("quarry-site-cooldown-hours", 6));
         decreeCooldownHours = Math.max(0, getConfig().getInt("decree-cooldown-hours", 6));
+        decreeLoginEnabled = getConfig().getBoolean("decree-login-enabled", true);
         maxBountyReward = Math.max(0.0, getConfig().getDouble("max-bounty-reward", 5000.0));
         bountyMinReserve = Math.max(0.0, getConfig().getDouble("bounty-min-reserve", 5000.0));
         bountyCooldownHours = Math.max(0, getConfig().getInt("bounty-cooldown-hours", 24));
@@ -953,6 +959,18 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         logEvent("decree", actorName, clean, 0.0);
         Bukkit.broadcastMessage(color("&8[&6State Decree&8] &e" + actorName + "&f: " + clean));
         return "OK decree_#" + id;
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        if (!decreeLoginEnabled || decrees.isEmpty()) return;
+        final Player p = event.getPlayer();
+        final Decree latest = decrees.get(0);
+        if (latest == null || latest.text == null || latest.text.isBlank()) return;
+        final String msg = color("&8[&6State Decree&8] &e" + latest.author + "&f: " + latest.text);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (p.isOnline()) p.sendMessage(msg);
+        }, 60L);
     }
 
     // -------------------- Commands --------------------

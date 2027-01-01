@@ -11,6 +11,7 @@ recall-pct-threshold: 50.0
 policy-cooldown-hours: 48
 quarry-site-cooldown-hours: 6
 decree-cooldown-hours: 6
+decree-login-enabled: true
 max-bounty-reward: 5000.0
 bounty-min-reserve: 5000.0
 bounty-cooldown-hours: 24

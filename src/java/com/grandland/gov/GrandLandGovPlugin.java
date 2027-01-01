@@ -914,17 +914,66 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         return "OK bounty_#" + id;
     }
 
+    private static OfflinePlayer resolveKnownPlayer(String rawName) {
+        if (rawName == null || rawName.isBlank()) return null;
+        String clean = rawName.trim();
+        Player online = Bukkit.getPlayerExact(clean);
+        if (online != null) return online;
+        if (!clean.startsWith(".")) {
+            Player bedrockOnline = Bukkit.getPlayerExact("." + clean);
+            if (bedrockOnline != null) return bedrockOnline;
+        }
+        OfflinePlayer off = Bukkit.getOfflinePlayer(clean);
+        if (off.isOnline() || off.hasPlayedBefore()) return off;
+        if (!clean.startsWith(".")) {
+            OfflinePlayer bedrockOff = Bukkit.getOfflinePlayer("." + clean);
+            if (bedrockOff.isOnline() || bedrockOff.hasPlayedBefore()) return bedrockOff;
+        }
+        return null;
+    }
+
+    private boolean hasOfflineOrOnlinePerm(UUID uuid, String permission) {
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null && online.isOnline()) {
+            return online.hasPermission(permission);
+        }
+        try {
+            Class<?> providerCls = Class.forName("net.luckperms.api.LuckPermsProvider");
+            Object lp = providerCls.getMethod("get").invoke(null);
+            Object userManager = lp.getClass().getMethod("getUserManager").invoke(lp);
+            Object user = userManager.getClass().getMethod("getUser", UUID.class).invoke(userManager, uuid);
+            if (user == null) {
+                Object future = userManager.getClass().getMethod("loadUser", UUID.class).invoke(userManager, uuid);
+                if (future instanceof java.util.concurrent.CompletableFuture<?> cf) {
+                    user = cf.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                }
+            }
+            if (user != null) {
+                Object cachedData = user.getClass().getMethod("getCachedData").invoke(user);
+                Object permData = cachedData.getClass().getMethod("getPermissionData").invoke(cachedData);
+                Object tristate = permData.getClass().getMethod("checkPermission", String.class).invoke(permData, permission);
+                Object boolRes = tristate.getClass().getMethod("asBoolean").invoke(tristate);
+                return Boolean.TRUE.equals(boolRes);
+            }
+        } catch (Throwable t) {
+            getLogger().warning("LuckPerms offline permission check failed for " + uuid + ": " + t.getMessage());
+        }
+        return false;
+    }
+
     private String awardBounty(UUID actorUuid, String actorName, int id, String targetName, boolean isAdmin) {
         Bounty b = bounties.get(id);
         if (b == null || !b.status.equals("OPEN")) return "ERR bounty_not_open";
-        OfflinePlayer target = Bukkit.getOfflinePlayer(targetName);
+        OfflinePlayer target = resolveKnownPlayer(targetName);
+        if (target == null) return "ERR unknown_player";
         if (!isAdmin && target.getUniqueId().equals(actorUuid)) return "ERR cannot_award_self";
-        if (actorName.equalsIgnoreCase(targetName) && !isAdmin) return "ERR cannot_award_self";
+        String resolvedTargetName = target.getName() != null ? target.getName() : targetName;
+        if (actorName.equalsIgnoreCase(resolvedTargetName) && !isAdmin) return "ERR cannot_award_self";
         Economy econ = getEconomy();
         if (econ == null) return "ERR no_economy";
         econ.depositPlayer(target, b.reward);
         b.status = "AWARDED";
-        b.awardedTo = target.getName() != null ? target.getName() : targetName;
+        b.awardedTo = resolvedTargetName;
         b.completedAtMs = System.currentTimeMillis();
         saveState();
         logEvent("bounty_award", actorName, "#" + id + " awarded to " + b.awardedTo, b.reward);
@@ -1152,10 +1201,18 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
         boolean isGov = adminBypass || (governorUuid != null && governorUuid.equals(actorUuid));
 
         if (op.equals("vote") && args.length >= 4) {
+            if (!adminBypass && !hasOfflineOrOnlinePerm(actorUuid, "grandlandgov.vote")) {
+                sender.sendMessage("ERR citizen_rank_required");
+                return;
+            }
             sender.sendMessage(castVote(actorUuid, actorName, args[3]));
             return;
         }
         if (op.equals("run") && args.length >= 4) {
+            if (!adminBypass && !hasOfflineOrOnlinePerm(actorUuid, "grandlandgov.run")) {
+                sender.sendMessage("ERR merchant_rank_required");
+                return;
+            }
             sender.sendMessage(fileCandidacy(actorUuid, actorName, decodeArg(args[3])));
             return;
         }
@@ -1172,6 +1229,10 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             return;
         }
         if (op.equals("recall")) {
+            if (!adminBypass && !hasOfflineOrOnlinePerm(actorUuid, "grandlandgov.vote")) {
+                sender.sendMessage("ERR citizen_rank_required");
+                return;
+            }
             sender.sendMessage(signRecall(actorUuid, actorName));
             return;
         }
@@ -1201,16 +1262,19 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             return;
         }
         if (op.equals("admin_start_election")) {
+            if (!adminBypass) { sender.sendMessage("ERR admin_only"); return; }
             startElection("Admin Trigger (Web)");
             sender.sendMessage("OK election_started");
             return;
         }
         if (op.equals("admin_end_election")) {
+            if (!adminBypass) { sender.sendMessage("ERR admin_only"); return; }
             endElection(actorName);
             sender.sendMessage("OK election_ended");
             return;
         }
         if (op.equals("admin_fund") && args.length >= 4) {
+            if (!adminBypass) { sender.sendMessage("ERR admin_only"); return; }
             double amt = parseNum(args[3]);
             if (!Double.isFinite(amt) || amt <= 0.0) { sender.sendMessage("ERR bad_amount"); return; }
             publicWorksFund = round2(publicWorksFund + amt);
@@ -1281,7 +1345,9 @@ public final class GrandLandGovPlugin extends JavaPlugin implements CommandExecu
             double mult = 1.0;
             if (t.endsWith("k")) { mult = 1_000.0; t = t.substring(0, t.length() - 1); }
             else if (t.endsWith("m")) { mult = 1_000_000.0; t = t.substring(0, t.length() - 1); }
-            return Double.parseDouble(t) * mult;
+            double v = Double.parseDouble(t) * mult;
+            if (!Double.isFinite(v) || Math.abs(v) > 1_000_000_000.0) return Double.NaN;
+            return v;
         } catch (Throwable ignored) { return Double.NaN; }
     }
 
